@@ -329,22 +329,14 @@ elif selected == "📤 Upload Data":
         numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
         
         if len(numeric_cols) > 0:
-            # Buat subplot grid berdasarkan jumlah kolom numerik
-            n_cols = len(numeric_cols)
-            n_rows = (n_cols + 1) // 2  # 2 kolom per baris
+            st.info("💡 Grafik ditampilkan secara vertikal agar lebih mudah dilihat dan dianalisis")
             
-            fig, axes = plt.subplots(n_rows, 2, figsize=(16, 5 * n_rows))
-            fig.patch.set_facecolor('#ffffff')
-            
-            # Flatten axes jika lebih dari 1 baris
-            if n_rows > 1:
-                axes = axes.flatten()
-            elif n_rows == 1:
-                axes = [axes[0], axes[1]]
-            
-            # Plot untuk setiap fitur numerik
-            for idx, col in enumerate(numeric_cols):
-                ax = axes[idx]
+            # Plot setiap fitur secara terpisah (vertikal/satu per satu)
+            for col in numeric_cols:
+                # Buat figure baru untuk setiap fitur
+                fig, ax = plt.subplots(1, 1, figsize=(14, 6))
+                fig.patch.set_facecolor('#ffffff')
+                
                 data = df[col].dropna()
                 
                 # Histogram dengan KDE
@@ -368,25 +360,19 @@ elif selected == "📤 Upload Data":
                 ax.axvline(median_val, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val:.2f}')
                 
                 ax.set_title(f'{col}\n(μ={mean_val:.2f}, σ={std_val:.2f})', 
-                           fontsize=12, fontweight='bold', pad=10)
-                ax.set_xlabel('Nilai', fontsize=10, fontweight='bold')
-                ax.set_ylabel('Density/Frekuensi', fontsize=10, fontweight='bold')
-                ax.legend(fontsize=8, loc='upper right')
+                           fontsize=14, fontweight='bold', pad=10)
+                ax.set_xlabel('Nilai', fontsize=12, fontweight='bold')
+                ax.set_ylabel('Density/Frekuensi', fontsize=12, fontweight='bold')
+                ax.legend(fontsize=10, loc='upper right')
                 ax.grid(True, alpha=0.3, linestyle='--')
                 ax.set_facecolor('#f8fdf9')
-            
-            # Hapus subplot yang tidak terpakai jika jumlah kolom ganjil
-            if n_cols % 2 != 0:
-                fig.delaxes(axes[-1])
-            
-            plt.suptitle('Distribusi Semua Fitur Numerik dalam Dataset', 
-                        fontsize=16, fontweight='bold', y=1.00)
-            plt.tight_layout()
-            st.pyplot(fig)
-            plt.close()
+                
+                plt.tight_layout()
+                st.pyplot(fig)
+                plt.close()
             
             # Tambahkan informasi summary
-            st.info(f"📊 **Total Fitur Numerik:** {n_cols} | **Total Data:** {len(df)} baris | **Missing Values:** {df.isnull().sum().sum()}")
+            st.info(f"📊 **Total Fitur Numerik:** {len(numeric_cols)} | **Total Data:** {len(df)} baris | **Missing Values:** {df.isnull().sum().sum()}")
 
         else:
             st.warning("⚠️ Tidak ada kolom numerik yang dapat divisualisasikan.")
@@ -452,18 +438,58 @@ elif selected == "🔧 Imputasi Missing Value":
             st.info("📊 **Metode Imputasi:**\n- Kolom numerik: Mean (rata-rata)\n- Kolom non-numerik: Mode (nilai terbanyak)")
             
             st.write("---")
-            st.write("### 📊 Perbandingan Data: Before & After Imputasi")
+            st.write("### � Identifikasi Baris dengan Missing Value")
+            
+            # Tampilkan baris yang memiliki missing value
+            df_original = st.session_state["df_original"]
+            rows_with_missing = df_original[df_original.isnull().any(axis=1)]
+            
+            if len(rows_with_missing) > 0:
+                st.warning(f"⚠️ Ditemukan **{len(rows_with_missing)} baris** yang memiliki missing value")
+                
+                col_miss_before, col_miss_after = st.columns(2)
+                
+                with col_miss_before:
+                    st.markdown("**🔴 BEFORE - Baris dengan Missing Value**")
+                    display_missing_before = format_dataframe_display(rows_with_missing)
+                    st.dataframe(display_missing_before, use_container_width=True, height=400)
+                    
+                    # Hitung missing per kolom di baris-baris ini
+                    missing_per_col = rows_with_missing.isnull().sum()
+                    missing_per_col = missing_per_col[missing_per_col > 0]
+                    st.caption(f"📊 Missing per kolom: {dict(missing_per_col)}")
+                
+                with col_miss_after:
+                    st.markdown("**✅ AFTER - Baris yang Sama Setelah Imputasi**")
+                    imputed_df = st.session_state["df_imputed"]
+                    # Ambil baris yang sama berdasarkan index
+                    rows_after_imputation = imputed_df.loc[rows_with_missing.index]
+                    display_missing_after = format_dataframe_display(rows_after_imputation)
+                    st.dataframe(display_missing_after, use_container_width=True, height=400)
+                    
+                    remaining_in_these_rows = rows_after_imputation.isnull().sum().sum()
+                    if remaining_in_these_rows == 0:
+                        st.caption("✅ Semua missing value di baris ini telah diimputasi!")
+                    else:
+                        st.caption(f"⚠️ Masih ada {remaining_in_these_rows} missing value tersisa")
+                
+                st.success("✨ **Perhatikan:** Nilai yang tadinya 'None' atau kosong sekarang sudah terisi dengan hasil imputasi (Mean/Mode)")
+            else:
+                st.info("ℹ️ Tidak ada baris dengan missing value yang ditemukan")
+            
+            st.write("---")
+            st.write("### 📊 Preview Data Lengkap: Before & After Imputasi")
             
             col_before, col_after = st.columns(2)
             
             with col_before:
-                st.markdown("**🔴 BEFORE (Data dengan Missing Value)**")
+                st.markdown("**🔴 BEFORE (Preview 10 Baris Teratas)**")
                 display_before = format_dataframe_display(st.session_state["df_original"].head(10))
                 st.dataframe(display_before, use_container_width=True, height=350)
                 st.caption(f"⚠️ Total Missing Value: **{original_total_missing}**")
             
             with col_after:
-                st.markdown("**✅ AFTER (Data Setelah Imputasi)**")
+                st.markdown("**✅ AFTER (Preview 10 Baris Teratas)**")
                 imputed_df = st.session_state["df_imputed"]
                 display_after = format_dataframe_display(imputed_df.head(10))
                 st.dataframe(display_after, use_container_width=True, height=350)
@@ -489,133 +515,99 @@ elif selected == "🔧 Imputasi Missing Value":
             numeric_cols = df_original.select_dtypes(include=['number']).columns.tolist()
             
             if len(numeric_cols) > 0:
-                n_cols = len(numeric_cols)
-                n_rows = (n_cols + 1) // 2  # 2 kolom per baris
+                st.info("💡 Grafik ditampilkan secara vertikal untuk perbandingan yang lebih jelas")
                 
-                # Buat 2 figure (Before & After)
-                col_viz1, col_viz2 = st.columns(2)
-                
-                with col_viz1:
-                    st.markdown("**🔴 BEFORE - Distribusi Data Asli (dengan Missing Value)**")
+                # Plot setiap fitur secara terpisah (vertikal/satu per satu)
+                for col in numeric_cols:
+                    st.markdown(f"### 📊 Fitur: **{col}**")
                     
-                    fig_before, axes_before = plt.subplots(n_rows, 2, figsize=(16, 5 * n_rows))
+                    # BEFORE
+                    st.markdown("**🔴 BEFORE - Distribusi Data Asli (dengan Missing Value)**")
+                    fig_before, ax_before = plt.subplots(1, 1, figsize=(14, 5))
                     fig_before.patch.set_facecolor('#ffffff')
                     
-                    # Flatten axes
-                    if n_rows > 1:
-                        axes_before = axes_before.flatten()
-                    elif n_rows == 1:
-                        axes_before = [axes_before[0], axes_before[1]]
+                    data_before = df_original[col].dropna()
                     
-                    # Plot untuk setiap fitur numerik (BEFORE)
-                    for idx, col in enumerate(numeric_cols):
-                        ax = axes_before[idx]
-                        data = df_original[col].dropna()
-                        
-                        # Histogram dengan KDE
-                        ax.hist(data, bins=25, color='#ef5350', alpha=0.7, edgecolor='black', density=True)
-                        
-                        # Tambahkan KDE line
-                        from scipy import stats
-                        try:
-                            kde = stats.gaussian_kde(data)
-                            x_range = np.linspace(data.min(), data.max(), 100)
-                            ax.plot(x_range, kde(x_range), color='#c62828', linewidth=2.5, label='KDE')
-                        except:
-                            pass
-                        
-                        # Statistik
-                        mean_val = data.mean()
-                        median_val = data.median()
-                        std_val = data.std()
-                        
-                        ax.axvline(mean_val, color='#2196f3', linestyle='--', linewidth=2, label=f'Mean: {mean_val:.2f}')
-                        ax.axvline(median_val, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val:.2f}')
-                        
-                        ax.set_title(f'{col}\n(μ={mean_val:.2f}, σ={std_val:.2f})', 
-                                   fontsize=11, fontweight='bold', pad=10)
-                        ax.set_xlabel('Nilai', fontsize=9, fontweight='bold')
-                        ax.set_ylabel('Density', fontsize=9, fontweight='bold')
-                        ax.legend(fontsize=7, loc='upper right')
-                        ax.grid(True, alpha=0.3, linestyle='--')
-                        ax.set_facecolor('#fff5f5')
-                        
-                        # Tambahkan info missing value
-                        missing_count = df_original[col].isnull().sum()
-                        if missing_count > 0:
-                            ax.text(0.98, 0.98, f'Missing: {missing_count}', 
-                                   transform=ax.transAxes, fontsize=8, color='red',
-                                   verticalalignment='top', horizontalalignment='right',
-                                   bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
+                    # Histogram dengan KDE
+                    ax_before.hist(data_before, bins=25, color='#ef5350', alpha=0.7, edgecolor='black', density=True)
                     
-                    # Hapus subplot yang tidak terpakai
-                    if n_cols % 2 != 0:
-                        fig_before.delaxes(axes_before[-1])
+                    # Tambahkan KDE line
+                    from scipy import stats
+                    try:
+                        kde = stats.gaussian_kde(data_before)
+                        x_range = np.linspace(data_before.min(), data_before.max(), 100)
+                        ax_before.plot(x_range, kde(x_range), color='#c62828', linewidth=2.5, label='KDE')
+                    except:
+                        pass
                     
-                    plt.suptitle('BEFORE: Distribusi Data dengan Missing Value', 
-                                fontsize=14, fontweight='bold', y=1.00, color='#c62828')
-                    plt.tight_layout()
-                    st.pyplot(fig_before)
-                    plt.close()
-                
-                with col_viz2:
-                    st.markdown("**✅ AFTER - Distribusi Data Setelah Imputasi**")
+                    # Statistik
+                    mean_val = data_before.mean()
+                    median_val = data_before.median()
+                    std_val = data_before.std()
                     
-                    fig_after, axes_after = plt.subplots(n_rows, 2, figsize=(16, 5 * n_rows))
-                    fig_after.patch.set_facecolor('#ffffff')
+                    ax_before.axvline(mean_val, color='#2196f3', linestyle='--', linewidth=2, label=f'Mean: {mean_val:.2f}')
+                    ax_before.axvline(median_val, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val:.2f}')
                     
-                    # Flatten axes
-                    if n_rows > 1:
-                        axes_after = axes_after.flatten()
-                    elif n_rows == 1:
-                        axes_after = [axes_after[0], axes_after[1]]
+                    ax_before.set_title(f'BEFORE: {col}\n(μ={mean_val:.2f}, σ={std_val:.2f})', 
+                               fontsize=12, fontweight='bold', pad=10, color='#c62828')
+                    ax_before.set_xlabel('Nilai', fontsize=10, fontweight='bold')
+                    ax_before.set_ylabel('Density', fontsize=10, fontweight='bold')
+                    ax_before.legend(fontsize=9, loc='upper right')
+                    ax_before.grid(True, alpha=0.3, linestyle='--')
+                    ax_before.set_facecolor('#fff5f5')
                     
-                    # Plot untuk setiap fitur numerik (AFTER)
-                    for idx, col in enumerate(numeric_cols):
-                        ax = axes_after[idx]
-                        data = df_after[col].dropna()
-                        
-                        # Histogram dengan KDE
-                        ax.hist(data, bins=25, color='#66bb6a', alpha=0.7, edgecolor='black', density=True)
-                        
-                        # Tambahkan KDE line
-                        from scipy import stats
-                        try:
-                            kde = stats.gaussian_kde(data)
-                            x_range = np.linspace(data.min(), data.max(), 100)
-                            ax.plot(x_range, kde(x_range), color='#2e7d32', linewidth=2.5, label='KDE')
-                        except:
-                            pass
-                        
-                        # Statistik
-                        mean_val = data.mean()
-                        median_val = data.median()
-                        std_val = data.std()
-                        
-                        ax.axvline(mean_val, color='#2196f3', linestyle='--', linewidth=2, label=f'Mean: {mean_val:.2f}')
-                        ax.axvline(median_val, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val:.2f}')
-                        
-                        ax.set_title(f'{col}\n(μ={mean_val:.2f}, σ={std_val:.2f})', 
-                                   fontsize=11, fontweight='bold', pad=10)
-                        ax.set_xlabel('Nilai', fontsize=9, fontweight='bold')
-                        ax.set_ylabel('Density', fontsize=9, fontweight='bold')
-                        ax.legend(fontsize=7, loc='upper right')
-                        ax.grid(True, alpha=0.3, linestyle='--')
-                        ax.set_facecolor('#f1f8e9')
-                        
-                        # Tambahkan info complete
-                        missing_count = df_after[col].isnull().sum()
-                        ax.text(0.98, 0.98, f'Complete ✓', 
-                               transform=ax.transAxes, fontsize=8, color='green',
+                    # Tambahkan info missing value
+                    missing_count = df_original[col].isnull().sum()
+                    if missing_count > 0:
+                        ax_before.text(0.98, 0.98, f'Missing: {missing_count}', 
+                               transform=ax_before.transAxes, fontsize=9, color='red',
                                verticalalignment='top', horizontalalignment='right',
                                bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
                     
-                    # Hapus subplot yang tidak terpakai
-                    if n_cols % 2 != 0:
-                        fig_after.delaxes(axes_after[-1])
+                    plt.tight_layout()
+                    st.pyplot(fig_before)
+                    plt.close()
                     
-                    plt.suptitle('AFTER: Distribusi Data Setelah Imputasi', 
-                                fontsize=14, fontweight='bold', y=1.00, color='#2e7d32')
+                    # AFTER Graph
+                    st.markdown(f"**✅ AFTER - {col} Setelah Imputasi**")
+                    fig_after, ax_after = plt.subplots(1, 1, figsize=(14, 6))
+                    fig_after.patch.set_facecolor('#ffffff')
+                    
+                    data_after = df_after[col].dropna()
+                    
+                    # Histogram dengan KDE
+                    ax_after.hist(data_after, bins=25, color='#66bb6a', alpha=0.7, edgecolor='black', density=True)
+                    
+                    # Tambahkan KDE line
+                    try:
+                        kde = stats.gaussian_kde(data_after)
+                        x_range = np.linspace(data_after.min(), data_after.max(), 100)
+                        ax_after.plot(x_range, kde(x_range), color='#2e7d32', linewidth=2.5, label='KDE')
+                    except:
+                        pass
+                    
+                    # Statistik
+                    mean_val_after = data_after.mean()
+                    median_val_after = data_after.median()
+                    std_val_after = data_after.std()
+                    
+                    ax_after.axvline(mean_val_after, color='#2196f3', linestyle='--', linewidth=2, label=f'Mean: {mean_val_after:.2f}')
+                    ax_after.axvline(median_val_after, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val_after:.2f}')
+                    
+                    ax_after.set_title(f'AFTER: {col}\n(μ={mean_val_after:.2f}, σ={std_val_after:.2f})', 
+                               fontsize=12, fontweight='bold', pad=10, color='#2e7d32')
+                    ax_after.set_xlabel('Nilai', fontsize=10, fontweight='bold')
+                    ax_after.set_ylabel('Density', fontsize=10, fontweight='bold')
+                    ax_after.legend(fontsize=9, loc='upper right')
+                    ax_after.grid(True, alpha=0.3, linestyle='--')
+                    ax_after.set_facecolor('#f1f8e9')
+                    
+                    # Tambahkan info complete
+                    ax_after.text(0.98, 0.98, f'Complete ✓', 
+                           transform=ax_after.transAxes, fontsize=9, color='green',
+                           verticalalignment='top', horizontalalignment='right',
+                           bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
+                    
                     plt.tight_layout()
                     st.pyplot(fig_after)
                     plt.close()
@@ -825,120 +817,94 @@ elif selected == "🤖 Model Prediksi":
                 st.info(f"📊 **Grafik menampilkan {len(numeric_cols)} fitur yang dinormalisasi:** {', '.join(numeric_cols)}")
                 st.warning("⚠️ **Catatan:** Kolom 'Produksi' TIDAK ditampilkan karena tidak dinormalisasi (tetap nilai asli)")
                 
-                n_cols = len(numeric_cols)
-                n_rows = (n_cols + 1) // 2
-                
-                col_viz_norm1, col_viz_norm2 = st.columns(2)
-                
-                with col_viz_norm1:
-                    st.markdown("**🔴 BEFORE Normalisasi - Distribusi Data Asli**")
+                # Tampilkan grafik per fitur secara vertical (BEFORE & AFTER berpasangan)
+                for col in numeric_cols:
+                    st.markdown(f"#### 📊 Perbandingan Normalisasi: **{col}**")
                     
-                    fig_before_norm, axes_before_norm = plt.subplots(n_rows, 2, figsize=(16, 5 * n_rows))
-                    fig_before_norm.patch.set_facecolor('#ffffff')
+                    # BEFORE Normalisasi
+                    st.markdown(f"**🔴 BEFORE - {col} (Data Asli)**")
+                    fig_before, ax_before = plt.subplots(1, 1, figsize=(14, 6))
+                    fig_before.patch.set_facecolor('#ffffff')
                     
-                    if n_rows > 1:
-                        axes_before_norm = axes_before_norm.flatten()
-                    elif n_rows == 1:
-                        axes_before_norm = [axes_before_norm[0], axes_before_norm[1]]
+                    data_before = train_before[col].dropna()
                     
-                    for idx, col in enumerate(numeric_cols):
-                        ax = axes_before_norm[idx]
-                        data = train_before[col].dropna()
-                        
-                        ax.hist(data, bins=25, color='#ef5350', alpha=0.7, edgecolor='black', density=True)
-                        
-                        from scipy import stats
-                        try:
-                            kde = stats.gaussian_kde(data)
-                            x_range = np.linspace(data.min(), data.max(), 100)
-                            ax.plot(x_range, kde(x_range), color='#c62828', linewidth=2.5, label='KDE')
-                        except:
-                            pass
-                        
-                        mean_val = data.mean()
-                        median_val = data.median()
-                        std_val = data.std()
-                        
-                        ax.axvline(mean_val, color='#2196f3', linestyle='--', linewidth=2, label=f'Mean: {mean_val:.2f}')
-                        ax.axvline(median_val, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val:.2f}')
-                        
-                        ax.set_title(f'{col}\n(μ={mean_val:.2f}, σ={std_val:.2f}, Range: [{data.min():.2f}, {data.max():.2f}])', 
-                                   fontsize=10, fontweight='bold', pad=10)
-                        ax.set_xlabel('Nilai Asli', fontsize=9, fontweight='bold')
-                        ax.set_ylabel('Density', fontsize=9, fontweight='bold')
-                        ax.legend(fontsize=7, loc='upper right')
-                        ax.grid(True, alpha=0.3, linestyle='--')
-                        ax.set_facecolor('#fff5f5')
+                    ax_before.hist(data_before, bins=25, color='#ef5350', alpha=0.7, edgecolor='black', density=True)
                     
-                    if n_cols % 2 != 0:
-                        fig_before_norm.delaxes(axes_before_norm[-1])
+                    from scipy import stats
+                    try:
+                        kde = stats.gaussian_kde(data_before)
+                        x_range = np.linspace(data_before.min(), data_before.max(), 100)
+                        ax_before.plot(x_range, kde(x_range), color='#c62828', linewidth=2.5, label='KDE')
+                    except:
+                        pass
                     
-                    plt.suptitle('BEFORE: Distribusi Fitur Input Sebelum Normalisasi', 
-                                fontsize=14, fontweight='bold', y=1.00, color='#c62828')
+                    mean_val = data_before.mean()
+                    median_val = data_before.median()
+                    std_val = data_before.std()
+                    
+                    ax_before.axvline(mean_val, color='#2196f3', linestyle='--', linewidth=2, label=f'Mean: {mean_val:.2f}')
+                    ax_before.axvline(median_val, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val:.2f}')
+                    
+                    ax_before.set_title(f'BEFORE: {col}\n(μ={mean_val:.2f}, σ={std_val:.2f}, Range: [{data_before.min():.2f}, {data_before.max():.2f}])', 
+                               fontsize=12, fontweight='bold', pad=10, color='#c62828')
+                    ax_before.set_xlabel('Nilai Asli', fontsize=10, fontweight='bold')
+                    ax_before.set_ylabel('Density', fontsize=10, fontweight='bold')
+                    ax_before.legend(fontsize=9, loc='upper right')
+                    ax_before.grid(True, alpha=0.3, linestyle='--')
+                    ax_before.set_facecolor('#fff5f5')
+                    
                     plt.tight_layout()
-                    st.pyplot(fig_before_norm)
+                    st.pyplot(fig_before)
                     plt.close()
-                
-                with col_viz_norm2:
-                    st.markdown("**✅ AFTER Normalisasi - Distribusi Z-score (μ≈0, σ≈1)**")
                     
-                    fig_after_norm, axes_after_norm = plt.subplots(n_rows, 2, figsize=(16, 5 * n_rows))
-                    fig_after_norm.patch.set_facecolor('#ffffff')
+                    # AFTER Normalisasi
+                    st.markdown(f"**✅ AFTER - {col} (Z-score, μ≈0, σ≈1)**")
+                    fig_after, ax_after = plt.subplots(1, 1, figsize=(14, 6))
+                    fig_after.patch.set_facecolor('#ffffff')
                     
-                    if n_rows > 1:
-                        axes_after_norm = axes_after_norm.flatten()
-                    elif n_rows == 1:
-                        axes_after_norm = [axes_after_norm[0], axes_after_norm[1]]
+                    data_after = train_after[col].dropna()
                     
-                    for idx, col in enumerate(numeric_cols):
-                        ax = axes_after_norm[idx]
-                        data = train_after[col].dropna()
-                        
-                        ax.hist(data, bins=25, color='#66bb6a', alpha=0.7, edgecolor='black', density=True)
-                        
-                        from scipy import stats
-                        try:
-                            kde = stats.gaussian_kde(data)
-                            x_range = np.linspace(data.min(), data.max(), 100)
-                            ax.plot(x_range, kde(x_range), color='#2e7d32', linewidth=2.5, label='KDE')
-                        except:
-                            pass
-                        
-                        mean_val = data.mean()
-                        median_val = data.median()
-                        std_val = data.std()
-                        
-                        ax.axvline(mean_val, color='#2196f3', linestyle='--', linewidth=2, label=f'Mean: {mean_val:.4f}')
-                        ax.axvline(median_val, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val:.4f}')
-                        
-                        # Tambahkan referensi garis di μ=0 dan σ=±1
-                        ax.axvline(0, color='#9e9e9e', linestyle=':', linewidth=2, label='Target μ=0', alpha=0.8)
-                        ax.axvline(1, color='#9e9e9e', linestyle=':', linewidth=1.5, label='Target σ=±1', alpha=0.6)
-                        ax.axvline(-1, color='#9e9e9e', linestyle=':', linewidth=1.5, alpha=0.6)
-                        
-                        # Highlight range berdasarkan std
-                        ax.axvspan(-2, 2, alpha=0.1, color='green', label='±2σ range')
-                        
-                        ax.set_title(f'{col}\n(μ={mean_val:.4f}, σ={std_val:.4f}) → Normalized!', 
-                                   fontsize=10, fontweight='bold', pad=10)
-                        ax.set_xlabel('Z-score (StandardScaler)', fontsize=9, fontweight='bold')
-                        ax.set_ylabel('Density', fontsize=9, fontweight='bold')
-                        ax.legend(fontsize=6, loc='upper right')
-                        ax.grid(True, alpha=0.3, linestyle='--')
-                        ax.set_facecolor('#f1f8e9')
-                        
-                        # Set range yang lebih jelas untuk melihat perbedaan
-                        data_range = max(abs(data.min()), abs(data.max()))
-                        ax.set_xlim(-data_range*1.1, data_range*1.1)
+                    ax_after.hist(data_after, bins=25, color='#66bb6a', alpha=0.7, edgecolor='black', density=True)
                     
-                    if n_cols % 2 != 0:
-                        fig_after_norm.delaxes(axes_after_norm[-1])
+                    try:
+                        kde = stats.gaussian_kde(data_after)
+                        x_range = np.linspace(data_after.min(), data_after.max(), 100)
+                        ax_after.plot(x_range, kde(x_range), color='#2e7d32', linewidth=2.5, label='KDE')
+                    except:
+                        pass
                     
-                    plt.suptitle('AFTER: Distribusi Fitur Input Setelah StandardScaler (Z-score)', 
-                                fontsize=14, fontweight='bold', y=1.00, color='#2e7d32')
+                    mean_val_after = data_after.mean()
+                    median_val_after = data_after.median()
+                    std_val_after = data_after.std()
+                    
+                    ax_after.axvline(mean_val_after, color='#2196f3', linestyle='--', linewidth=2, label=f'Mean: {mean_val_after:.4f}')
+                    ax_after.axvline(median_val_after, color='#ff9800', linestyle='--', linewidth=2, label=f'Median: {median_val_after:.4f}')
+                    
+                    # Tambahkan referensi garis di μ=0 dan σ=±1
+                    ax_after.axvline(0, color='#9e9e9e', linestyle=':', linewidth=2, label='Target μ=0', alpha=0.8)
+                    ax_after.axvline(1, color='#9e9e9e', linestyle=':', linewidth=1.5, label='Target σ=±1', alpha=0.6)
+                    ax_after.axvline(-1, color='#9e9e9e', linestyle=':', linewidth=1.5, alpha=0.6)
+                    
+                    # Highlight range berdasarkan std
+                    ax_after.axvspan(-2, 2, alpha=0.1, color='green', label='±2σ range')
+                    
+                    ax_after.set_title(f'AFTER: {col}\n(μ={mean_val_after:.4f}, σ={std_val_after:.4f}) → Normalized!', 
+                               fontsize=12, fontweight='bold', pad=10, color='#2e7d32')
+                    ax_after.set_xlabel('Z-score (StandardScaler)', fontsize=10, fontweight='bold')
+                    ax_after.set_ylabel('Density', fontsize=10, fontweight='bold')
+                    ax_after.legend(fontsize=8, loc='upper right')
+                    ax_after.grid(True, alpha=0.3, linestyle='--')
+                    ax_after.set_facecolor('#f1f8e9')
+                    
+                    # Set range yang lebih jelas untuk melihat perbedaan
+                    data_range = max(abs(data_after.min()), abs(data_after.max()))
+                    ax_after.set_xlim(-data_range*1.1, data_range*1.1)
+                    
                     plt.tight_layout()
-                    st.pyplot(fig_after_norm)
+                    st.pyplot(fig_after)
                     plt.close()
+                    
+                    st.markdown("---")  # Separator antar fitur
                 
                 st.success("""
                 🎯 **Perbedaan Jelas Terlihat Sekarang!**
